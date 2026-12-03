@@ -1,0 +1,18 @@
+[project]
+name = "mau"
+version = "0.1.0"
+description = "Mobile-use AI agent: Phase 0 spike (host-driven over ADB)"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic",
+    "openai>=3.57.0",
+    "pillow",
+    "python-dotenv>=1.2.4",
+]
+
+[project.scripts]
+mau = "mau.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

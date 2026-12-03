@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mau</string>
+    <string name="a11y_label">Mau assistant (phone control)</string>
+    <string name="a11y_description">Lets Mau read the screen and tap, type and scroll ONLY while it is running a task you asked for. A floating STOP button is shown whenever it acts. Irreversible actions (book, pay, order, send, delete) always need your approval.</string>
+    <string name="tile_label">Ask Mau</string>
+</resources>

@@ -1,0 +1,76 @@
+name: Release APK
+
+# Push a tag like v0.1.0 to build a signed release APK and attach it to a GitHub release.
+# Can also be run by hand (Actions -> Release APK -> Run workflow); a manual run uploads the APK as a build artifact only.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Install Android platform 37.2
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" > /dev/null
+
+      - name: Decode signing key
+        env:
+          MAU_KEYSTORE_B64: ${{ secrets.MAU_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$MAU_KEYSTORE_B64" ]; then
+            echo "$MAU_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mau-release.jks"
+            echo "MAU_KEYSTORE=$RUNNER_TEMP/mau-release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No MAU_KEYSTORE_B64 secret: the APK is signed with a throwaway debug key and can't update earlier installs."
+          fi
+
+      - name: Build release APK
+        env:
+          MAU_KEYSTORE_PASSWORD: ${{ secrets.MAU_KEYSTORE_PASSWORD }}
+          MAU_KEY_ALIAS: ${{ secrets.MAU_KEY_ALIAS }}
+          MAU_KEY_PASSWORD: ${{ secrets.MAU_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Name the APK
+        id: apk
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = tag ] || ver="dev-${GITHUB_SHA::7}"
+          out="$GITHUB_WORKSPACE/mau-$ver.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$out"
+          (cd "$GITHUB_WORKSPACE" && sha256sum "mau-$ver.apk" > "mau-$ver.apk.sha256")
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mau-${{ steps.apk.outputs.ver }}
+          path: |
+            ${{ steps.apk.outputs.path }}
+            ${{ steps.apk.outputs.path }}.sha256
+
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "${{ steps.apk.outputs.path }}" "${{ steps.apk.outputs.path }}.sha256" \
+            --title "Mau $GITHUB_REF_NAME" --generate-notes \
+            --notes "Sideload APK for Android 11+. You need your own OpenAI API key. Setup: see the README."
